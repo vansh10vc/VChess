@@ -1,6 +1,6 @@
 # VChess
 
-[![CI](https://github.com/vansh10vc/chess-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/vansh10vc/chess-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/vansh10vc/VChess/actions/workflows/ci.yml/badge.svg)](https://github.com/vansh10vc/VChess/actions/workflows/ci.yml)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](https://en.cppreference.com/w/cpp/17)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 

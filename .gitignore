@@ -29,10 +29,18 @@ compile_commands.json
 *.exp
 chess_engine
 
-# IDE, language server, and OS files
+# IDE, language server, AI agent folders, env, and OS files
 .cache/
 .vscode/
 .idea/
+.antigravity/
+.agent/
+.agents/
+.gemini/
+.idx/
+.env
+.env.*
+!.env.example
 *.swp
 *.swo
 .DS_Store
