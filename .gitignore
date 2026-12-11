@@ -1,0 +1,42 @@
+# Build directories and CMake/Ninja artifacts
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+build.ninja
+.ninja_deps
+.ninja_log
+rules.ninja
+Makefile
+compile_commands.json
+
+# Compiled binaries and object files
+*.exe
+*.out
+*.app
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.pdb
+*.ilk
+*.exp
+chess_engine
+
+# IDE, language server, and OS files
+.cache/
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Local design specification / reference docs
+*.pdf
