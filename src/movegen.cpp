@@ -458,12 +458,18 @@ std::vector<Move> generate_legal_captures(Position& pos) {
     std::vector<Move> legal_moves = generate_legal_moves(pos);
     std::vector<Move> captures;
     
-    int them = pos.side_to_move ^ 1;
+    int us = pos.side_to_move;
+    int them = us ^ 1;
 
     for (Move m : legal_moves) {
-        // A move is a capture if it lands on an occupied enemy square, 
-        // OR if it is an En Passant capture (landing on the ep_square).
-        if (test_bit(pos.occupied[them], m.to) || m.to == pos.ep_square) {
+        // A move is a capture if it lands on an occupied enemy square,
+        // OR if it is an En Passant capture: a PAWN moving diagonally onto the ep_square.
+        // (ep_square is an empty square, so any other piece moving there is a quiet move.)
+        bool normal_capture = test_bit(pos.occupied[them], m.to);
+        bool en_passant = m.to == pos.ep_square
+                          && test_bit(pos.pawns[us], m.from)
+                          && (m.from % 8) != (m.to % 8);
+        if (normal_capture || en_passant) {
             captures.push_back(m);
         }
     }

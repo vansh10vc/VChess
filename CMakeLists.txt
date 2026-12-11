@@ -17,21 +17,33 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_executable(chess_engine
-    src/main.cpp
+# Compiler flags shared by every target (warnings on, -O3 for Release builds)
+function(vchess_configure_target target)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(${target} PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
+        $<$<AND:$<CXX_COMPILER_ID:GNU,Clang,AppleClang>,$<CONFIG:Release>>:-O3>
+    )
+endfunction()
+
+# Everything except main.cpp lives in a static library so the engine and tests share one build
+add_library(vchess_core STATIC
     src/board.cpp
     src/movegen.cpp
     src/search.cpp
     src/eval.cpp
     src/uci.cpp
 )
+vchess_configure_target(vchess_core)
 
-target_include_directories(chess_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(chess_engine src/main.cpp)
+target_link_libraries(chess_engine PRIVATE vchess_core)
+vchess_configure_target(chess_engine)
 
-target_compile_options(chess_engine PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
-    $<$<AND:$<CXX_COMPILER_ID:GNU,Clang,AppleClang>,$<CONFIG:Release>>:-O3>
-)
+# Perft & tactical unit tests (plain C++, no external framework)
+add_executable(vchess_tests tests/perft_tests.cpp)
+target_link_libraries(vchess_tests PRIVATE vchess_core)
+vchess_configure_target(vchess_tests)
 
 enable_testing()
 add_test(
@@ -40,3 +52,5 @@ add_test(
         -DENGINE_EXE=$<TARGET_FILE:chess_engine>
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/uci_smoke.cmake
 )
+add_test(NAME perft_tactical_tests COMMAND vchess_tests)
+set_tests_properties(perft_tactical_tests PROPERTIES TIMEOUT 120)

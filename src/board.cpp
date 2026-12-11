@@ -1,4 +1,6 @@
 #include "board.h"
+#include <cctype>
+#include <cstdlib>
 #include <random>
 
 uint64_t zobrist_pieces[2][6][64];
@@ -98,7 +100,7 @@ void Position::load_fen(const std::string& fen) {
 
     int rank = 7; // Start at rank 8 (index 7)
     int file = 0; // Start at file 'a' (index 0)
-    int i = 0;
+    size_t i = 0; // String index (size_t to match fen.length())
 
     // 1. Parse Piece Placement
     for (; i < fen.length() && fen[i] != ' '; i++) {

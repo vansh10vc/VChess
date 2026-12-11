@@ -29,8 +29,9 @@ void check_time() {
 
 void init_tt() {
     if (tt == nullptr) {
-        // C++ will automatically zero-initialize all 4 million structs
-        tt = new TTEntry[TT_SIZE]; 
+        // The trailing () value-initializes (zeroes) all 4 million structs;
+        // plain `new T[n]` would leave a POD struct's members indeterminate.
+        tt = new TTEntry[TT_SIZE](); 
     }
 }
 
@@ -175,6 +176,10 @@ int alpha_beta(Position& pos, int depth, int alpha, int beta, int ply) {
             break; 
         }
     }
+
+    // If the clock ran out mid-search, best_score is only a partial result (it can still be
+    // -INFINITY_SCORE). Never let it reach the transposition table.
+    if (search_stopped) return 0;
 
     // ==========================================
     // 3. TT STORE (Write to Memory)

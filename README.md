@@ -36,11 +36,12 @@ flowchart LR
 
 ## Technical Highlights
 
-- **64-Bit Bitboard Representation**: Tracks pawns, knights, bishops, rooks, queens, and kings per color alongside `occupied[2]` and `all_occ` bitmasks, using `__builtin_ctzll` (`pop_lsb`) and `__builtin_popcountll` for fast bit scanning and counting.
+- **64-Bit Bitboard Core (12 State Layers)**: Tracks pawns, knights, bishops, rooks, queens, and kings per color alongside `occupied[2]` and `all_occ` occupancy masks, using `__builtin_ctzll` (`pop_lsb`) and `__builtin_popcountll` for fast bit scanning and counting.
+- **$O(1)$ Attack Lookups & Ray-Cast Move Generation**: Uses precomputed 64-square lookup tables for knights, kings, and directional pawn captures alongside ray-cast sliding attack generators for bishops, rooks, and queens, with full legality filtering for castling, en passant, and promotions.
 - **Zobrist Hashing & Transposition Table**: Computes 64-bit position keys (`std::mt19937_64`) over piece placements, side to move, 16 castling configurations, and 8 en passant files. Stores `TT_EXACT`, `TT_LOWER_BOUND`, and `TT_UPPER_BOUND` entries in a `2^22`-slot (`4,194,304`-entry) always-replace Transposition Table.
 - **Search & Tactical Horizon Control**:
-  - **Iterative Deepening** with a 70% soft time-budget threshold before starting a new iteration and periodic time checks every 2,048 nodes.
-  - **Quiescence Search** with stand-pat evaluation and capture-only extensions to avoid tactical horizon artifacts.
+  - **Iterative Deepening** (`1..64` ply) with a 70% soft time-budget threshold before starting a new iteration and periodic time checks every 2,048 nodes.
+  - **Negamax Alpha-Beta & Quiescence Search** with stand-pat evaluation and capture-only extensions to avoid tactical horizon artifacts.
   - **Move Ordering** prioritizing TT hash moves followed by **MVV-LVA** (Most Valuable Victim – Least Valuable Attacker) capture scoring.
   - **Mate-Distance Scoring** (`MATE_SCORE - ply`) so shorter mates are preferred over longer ones.
 - **Static Evaluation**:
@@ -76,11 +77,56 @@ cmake --build build
 
 ### Run Tests
 
-A cross-platform CTest UCI smoke test is included to verify engine startup, UCI handshake, position setup, and move search:
+Two CTest tests are registered:
+
+| Test | What it checks |
+| :--- | :--- |
+| `uci_smoke_test` | Engine startup, UCI handshake, position setup, and a `bestmove` reply |
+| `perft_tactical_tests` | Perft node counts, capture generation, aborted-search TT safety, mate/stalemate scoring, and tactical best-move checks (`tests/perft_tests.cpp`) |
 
 ```bash
 ctest --test-dir build --output-on-failure
+ctest --test-dir build -R perft_tactical --output-on-failure   # just the perft/tactics suite
+./build/vchess_tests                                           # or run the test binary directly
+./build/vchess_tests --deep                                    # include Kiwipete depth 5 (193.7M nodes)
 ```
+
+---
+
+## Verification
+
+Move generation is verified against published Perft reference node counts up to **depth 5 across 5 standard positions** (covering promotions, castling, en passant, discovered checks, and endgame pins). Every row matches its exact reference value:
+
+| Position | Depth | Nodes | In Default CTest |
+| :--- | :---: | ---: | :---: |
+| Start position | 1–5 | 20 / 400 / 8,902 / 197,281 / **4,865,609** | yes |
+| Kiwipete¹ | 1–4 | 48 / 2,039 / 97,862 / **4,085,603** | yes |
+| Kiwipete¹ | 5 | **193,690,690** | `--deep` (~17 s) |
+| Position 3² (pins & en passant) | 1–5 | 14 / 191 / 2,812 / 43,238 / **674,624** | yes |
+| Position 4³ (promotions & castling) | 1–5 | 6 / 264 / 9,467 / 422,333 / **15,833,292** | yes |
+| Position 5⁴ (mixed promotions & castling) | 1–5 | 44 / 1,486 / 62,379 / 2,103,487 / **89,941,194** | yes |
+
+<details>
+<summary>Test position FENs</summary>
+
+1. **Kiwipete**: `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1`
+2. **Position 3**: `8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1`
+3. **Position 4**: `r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1`
+4. **Position 5**: `rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8`
+
+</details>
+
+The same `vchess_tests` binary also checks that non-pawn moves onto `ep_square` are not treated as captures, that a search aborted by the clock never writes partial scores to the transposition table, that checkmate and stalemate score correctly, and that search finds tactical one-move wins (back-rank mates for both colors, hanging queen capture, and queen promotion).
+
+### Built and verified with Claude
+
+Claude (Anthropic) added `tests/perft_tests.cpp`, `CLAUDE.md`, and the `vchess_core` / `vchess_tests` CMake wiring, and fixed three issues exposed by the tests:
+
+- `search.cpp`: an alpha-beta node interrupted by the clock previously still wrote its partial score to the transposition table. Aborted nodes now return before the TT store.
+- `movegen.cpp`: `generate_legal_captures` previously counted any move onto `ep_square` as a capture, so quiet non-pawn moves onto that empty square were searched in quiescence. Only diagonal pawn moves onto `ep_square` now count.
+- `board.cpp`: fixed three `-Wsign-compare` warnings in `load_fen` (`size_t` index), added explicit `<cctype>`/`<cstdlib>` includes, and value-initialized the TT (`new TTEntry[TT_SIZE]()`).
+
+**Check results**: All **115 checks** in `vchess_tests --deep` (and both CTest targets `uci_smoke_test` and `perft_tactical_tests`) pass in Release (`-O3 -Wall -Wextra`) with zero compiler warnings.
 
 ---
 
@@ -141,7 +187,9 @@ chess-engine/
 │   ├── uci.h / uci.cpp     # UCI protocol loop & move serialization
 │   └── main.cpp            # Engine entry point
 ├── tests/
-│   └── uci_smoke.cmake     # Automated CTest UCI handshake & search smoke check
+│   ├── uci_smoke.cmake     # Automated CTest UCI handshake & search smoke check
+│   └── perft_tests.cpp     # Perft, capture-gen, TT-abort & tactical unit tests
+├── CLAUDE.md               # Repo notes for AI coding assistants (layout, build, UCI conventions)
 ├── .clang-format           # C++17 formatting rules
 ├── .gitignore              # Excludes build outputs, IDE caches, and binaries
 ├── CMakeLists.txt          # CMake 3.16+ build & CTest configuration
@@ -154,7 +202,7 @@ chess-engine/
 
 Planned engineering milestones for future releases:
 - [ ] **Magic Bitboards** for $O(1)$ sliding piece attack lookups
-- [ ] **Perft & Tactical Test Suite** covering Kiwipete and standard edge-case positions
+- [x] **Perft & Tactical Test Suite** covering 5 standard Perft positions to depth 5, capture generation, TT-abort safety, and tactical mate checks
 - [ ] **Search Enhancements**: Killer & history heuristics, Null Move Pruning, Late Move Reductions (LMR), and PV reporting
 - [ ] **Draw Detection**: Threefold repetition and 50-move rule handling
 - [ ] **Tapered Evaluation**: Middlegame/endgame phase interpolation and passed-pawn scoring

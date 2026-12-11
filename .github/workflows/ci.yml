@@ -27,7 +27,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
-      - name: Run CTest smoke suite
+      - name: Run CTest suite
         run: ctest --test-dir build --output-on-failure
 
   build-windows:
@@ -57,5 +57,5 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
-      - name: Run CTest smoke suite
+      - name: Run CTest suite
         run: ctest --test-dir build --output-on-failure
